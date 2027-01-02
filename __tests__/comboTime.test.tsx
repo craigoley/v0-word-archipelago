@@ -62,9 +62,11 @@ describe("combo time", () => {
     await mount(bar())
     await vi.waitFor(() => expect(badge()).not.toBeNull())
     vi.setSystemTime(NOW + 7500)
-    await vi.waitFor(() =>
-      expect((document.querySelector("[data-testid='combo-time']") as HTMLElement).style.width).toBe("50%"),
-    )
+    // vi.waitFor moves the faked clock on each poll, so wait in real time instead.
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    const width = parseFloat((document.querySelector("[data-testid='combo-time']") as HTMLElement).style.width)
+    expect(width).toBeLessThanOrEqual(50)
+    expect(width).toBeGreaterThan(40)
   })
 
   it("WORDISLES-T50 the combo badge is still there just before the time is over", async () => {

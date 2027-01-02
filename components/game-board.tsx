@@ -329,8 +329,13 @@ export default function GameBoard() {
     handleDealRandom()
   }
 
-  const handleChooseAnother = () => {
+  const handleChooseAnother = (mode?: ClockMode) => {
     handleResetGameAfterReview()
+    if (mode) {
+      handleChangePuzzleMode(mode)
+      return
+    }
+
     dispatch(setPuzzleMode("hourly"))
     if (loadRounds()[currentPuzzleId("hourly")]) {
       setPickerNotice(FINISHED_HOUR_NOTICE)

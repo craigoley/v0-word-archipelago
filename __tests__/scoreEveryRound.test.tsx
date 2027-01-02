@@ -51,7 +51,7 @@ describe("finishing a round", () => {
 
     await playRound()
     await click("Skip")
-    await vi.waitFor(() => expect(pageText()).toContain("Play a Random Puzzle"))
+    await vi.waitFor(() => expect(pageText()).toContain("Play Today's Daily Puzzle"))
     vi.setSystemTime(Date.UTC(2026, 11, 23, 13))
     await vi.waitFor(() => expect(pageText()).toContain("Play Again"), { timeout: 5_000 })
     await click("Play Again")

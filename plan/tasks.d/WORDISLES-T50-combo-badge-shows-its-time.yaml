@@ -1,0 +1,82 @@
+- id: WORDISLES-T50
+  title: "The combo badge shows its time running out and disappears when the combo ends"
+  repo: v0-word-archipelago
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 1
+  risk: medium
+  files:
+    - components/compact-top-bar.tsx
+    - __tests__/comboTime.test.tsx
+  design: |
+    A word scored less than comboTimeWindow (15 seconds) after the last one adds to the combo, and from the third word on a
+    combo earns extra points (submitWord, lib/slices/gameSlice.ts). components/compact-top-bar.tsx shows a badge "3×" while
+    comboCount > 1. The reducer only works out that a combo has ended when the next word is scored, so the badge stays
+    on the screen after the 15 seconds are over, and nothing shows how long they last.
+    1. components/compact-top-bar.tsx exports a pure function comboTimeShare(lastWordTime: number, windowMs: number, now:
+       number): number. It returns the part of the window that is left, from 1 down to 0, and never outside that range. It
+       returns 0 when lastWordTime is 0.
+    2. The bar reads lastWordTime and comboTimeWindow from the store with useSelector, as it already reads the completed
+       goals. A state comboShare starts at 0. While gameActive and comboCount > 1, an effect sets it from
+       comboTimeShare(lastWordTime, comboTimeWindow, Date.now()) in a setTimeout of 0 ms, and then every 250 ms. It stops its
+       interval when the share is 0 and clears both timers on cleanup. Its dependencies are gameActive, comboCount,
+       lastWordTime and comboTimeWindow, so each scored word fills the time again. Date.now() is not called during render.
+    3. The badge is shown while comboCount > 1 and comboShare > 0. It gets data-testid="combo" and "relative
+       overflow-hidden", and keeps its icon, its "3×" and its place.
+    4. Along its bottom edge the badge has a line 2 px high: <span aria-hidden="true" data-testid="combo-time"> with
+       "absolute bottom-0 left-0 h-0.5 bg-white/80" and style width `${comboShare * 100}%`. The line is information and not
+       decoration, so a player who asks for less motion sees it too. It gets no transition and takes no extra room.
+    5. __tests__/comboTime.test.tsx (Vitest) mounts CompactTopBar in a Provider, as __tests__/lastSeconds.test.tsx does, with
+       comboCount 3 and a preloaded store { comboCount: 3, lastWordTime: now, gameActive: true }. Only Date is fake
+       (vi.useFakeTimers({ toFake: ["Date"], now })), and vi.waitFor waits for the badge. Titles:
+       - "WORDISLES-T50 the combo badge goes out when the combo's time is over": the badge reads "3×"; with the date 15 seconds
+         later it is gone from the page, while comboCount is still 3.
+       - "WORDISLES-T50 the line in the combo badge shows the time that is left": 7.5 seconds after the word, the line's
+         style.width is "50%".
+       - "WORDISLES-T50 comboTimeShare goes from one to zero": for a window of 15000, the share is 1 at 0 ms, 0.5 at 7500 ms, 0
+         at 15000 and at 20000 ms, 1 for a time before the word, and 0 when lastWordTime is 0.
+       - "WORDISLES-T50 the combo badge is still there just before the time is over": 14 seconds after the word the badge
+         still reads "3×".
+    Do not change lib/slices/gameSlice.ts, COMBO_TIME_WINDOW_MS or any other constant, the scoring, the news in the word line,
+    the saved round, the clock or the time bar.
+    INVARIANT combo-rule: words within the time still add to the combo as they do today.
+    INVARIANT badge-during-combo: the badge still shows its count while the combo can go on.
+    INVARIANT clock-tone: the clock and the time bar still turn red in the last ten seconds.
+  acceptance:
+    - claim: "The combo badge goes out when the time for the next combo word is over."
+      proof: "unit test: WORDISLES-T50 the combo badge goes out when the combo's time is over"
+    - claim: "A line in the combo badge shows how much of that time is left."
+      proof: "unit test: WORDISLES-T50 the line in the combo badge shows the time that is left"
+    - claim: "The time left is worked out from the time of the last word and stays between one and zero."
+      proof: "unit test: WORDISLES-T50 comboTimeShare goes from one to zero"
+    - claim: "invariant:combo-rule words within the time still add to the combo as they do today."
+      kind: guard
+      proof: "unit test: should maintain combo count for valid submissions within time window"
+    - claim: "invariant:badge-during-combo the badge still shows its count while the combo can go on."
+      kind: guard
+      proof: "unit test: WORDISLES-T50 the combo badge is still there just before the time is over"
+    - claim: "invariant:clock-tone the clock and the time bar still turn red in the last ten seconds."
+      kind: guard
+      proof: "unit test: WORDISLES-T27 the clock and the time bar turn red in the last ten seconds"
+  rationale: |
+    Roadmap goal 2 (decided), "A round that feels fair". A combo gives extra points, but a player can't see how long it
+    lasts, and the badge goes on showing "3×" after it has ended. A player who trusts the badge and finds the next word after 16
+    seconds gets no bonus, and the badge vanishes with no reason given. It also serves goal 6, "Every moment feels like something".
+    Source: https://github.com/craigoley/v0-word-archipelago/blob/HEAD/plan/roadmap.md
+    What the user notices: after the second quick word, a small line in the badge runs down over 15 seconds. A new word fills it
+    again. When it is empty the badge goes, so there is a reason to hurry for one more word.
+    Evidence: read in the code on 2027-01-02, not seen in a play. components/compact-top-bar.tsx shows the badge for
+      comboCount > 1 alone. In lib/slices/gameSlice.ts only submitWord, a new round or a reset changes comboCount, and
+      tickTimer does not. How to Play says only "Build a combo by finding words quickly".
+    Settled by lookup: is this already filed or decided? -> no; WORDISLES-T28 names a combo beside a scored word and
+      WORDISLES-T41 explains the island marks. No shard in plan/tasks.d/ shows the combo's time. plan/tasks.yaml is [].
+    Settled by lookup: does it change scoring or saved progress, which the owner decides ("Not now")? -> no; it only reads
+      lastWordTime and comboTimeWindow, which the store already holds.
+    Settled by lookup: does it cover a letter, the clock or a goal (goal 6)? -> no; the line is inside the badge.
+    Settled by lookup: is the time right after a reload? -> yes; restoreRound puts back comboCount and lastWordTime.
+    Settled by lookup: which existing tests change? -> none; the tests that mount the top bar use comboCount 0, and no test or
+      e2e file reads the badge.
+    Settled by lookup: can it be built beside WORDISLES-T49? -> yes; the two tasks share no file.

@@ -1,0 +1,85 @@
+- id: WORDISLES-T49
+  title: "The score form remembers the player's initials from the last score they sent"
+  repo: v0-word-archipelago
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 1
+  risk: medium
+  files:
+    - components/score-submission.tsx
+    - __tests__/savedInitials.test.tsx
+  design: |
+    After every hourly round with points, components/game-over-modal.tsx mounts ScoreSubmission ("Save Your Score"). Its
+    box starts empty each time: the optional playerInitials prop exists, but nothing passes it, and no stored entry holds
+    the player's own initials. The box also takes the focus, which opens a phone's keyboard over the card.
+    1. components/score-submission.tsx exports, in the style of SOUND_KEY in components/audio-manager.tsx:
+       - INITIALS_KEY = "wordArchipelago_initials", a NEW localStorage entry holding three capital letters.
+       - loadInitials(): string. Returns the saved value when it matches /^[A-Z]{3}$/, and "" on the server, when the key is
+         missing or damaged, and when localStorage throws.
+       - saveInitials(initials: string): void. A failed write is logged with console.error and nothing else happens.
+    2. The component reads the saved value once, when it mounts: const [prefilled] = useState(() => playerInitials ||
+       loadInitials()). The initials state starts as prefilled. The form is only mounted in the browser, once per round.
+    3. The focus effect focuses the box only when prefilled is empty. With initials already in the box the form does not
+       take the focus, so the phone's keyboard stays closed. Do not move the focus to "Submit Score" either: a player who
+       presses Enter for a last word as time runs out must not send a score by accident.
+    4. The box selects its text when it gets the focus (onFocus: event.currentTarget.select()), so another person on the
+       same device types over the old initials.
+    5. handleSubmit calls saveInitials(formattedInitials) once submitLeaderboardEntry has answered "shared" or "device".
+       A rejected score, a closed hour and "Skip" save nothing.
+    6. __tests__/savedInitials.test.tsx (Vitest) mounts ScoreSubmission as __tests__/leaderboardHour.test.tsx does (only
+       Date is fake, fetch is stubbed, helpers of __tests__/mount.ts), and clears localStorage before each test. Titles:
+       - "WORDISLES-T49 the next score form opens with the initials of the last score": at 2026-12-23T12:30Z, with puzzle id
+         "2026-12-23-12", type "ZOE" and press "Submit Score". Wait until INITIALS_KEY holds "ZOE". Unmount, set the date
+         to 13:30Z and mount with puzzle id "2026-12-23-13". The box holds "ZOE" and is not document.activeElement. Press
+         "Submit Score" without typing: a second POST goes out with player_initials "ZOE".
+       - "WORDISLES-T49 new initials take the place of the saved ones": with "ZOE" saved, type "ABC" and send. INITIALS_KEY
+         then holds "ABC".
+       - "WORDISLES-T49 damaged saved initials count as none": with "z1" saved, loadInitials() is "" and the box is empty.
+       - "WORDISLES-T49 a player with no saved initials still starts in an empty box": the box is empty and has the focus.
+       - "WORDISLES-T49 Skip keeps no initials": type "ZOE" and press "Skip". INITIALS_KEY stays missing.
+    Do not change components/game-over-modal.tsx, lib/utils/leaderboardUtils.ts, the leaderboard's API, what is sent, the
+    saved games or any other stored entry. The player still presses "Submit Score" or "Skip" each time.
+    INVARIANT score-still-sent: a score with typed initials from the current hour's puzzle is still sent.
+    INVARIANT closed-hour: a score from an hour that has ended is still not sent.
+    INVARIANT first-time-empty: a player with no saved initials still starts in an empty, focused box.
+    INVARIANT skip-saves-nothing: "Skip" still keeps nothing.
+  acceptance:
+    - claim: "After a sent score, the next hour's form opens with the same initials, leaves the keyboard closed and sends them with one press."
+      proof: "unit test: WORDISLES-T49 the next score form opens with the initials of the last score"
+    - claim: "Initials typed over the saved ones are the ones remembered."
+      proof: "unit test: WORDISLES-T49 new initials take the place of the saved ones"
+    - claim: "Damaged saved initials are read as none."
+      proof: "unit test: WORDISLES-T49 damaged saved initials count as none"
+    - claim: "invariant:score-still-sent a score with typed initials from the current hour's puzzle is still sent."
+      kind: guard
+      proof: "unit test: WORDISLES-T22 a score from the current hour's puzzle is still sent"
+    - claim: "invariant:closed-hour a score from an hour that has ended is still not sent."
+      kind: guard
+      proof: "unit test: WORDISLES-T22 a score from an hour that has ended is not sent to the next hour's leaderboard"
+    - claim: "invariant:first-time-empty a player with no saved initials still starts in an empty, focused box."
+      kind: guard
+      proof: "unit test: WORDISLES-T49 a player with no saved initials still starts in an empty box"
+    - claim: "invariant:skip-saves-nothing Skip still keeps nothing."
+      kind: guard
+      proof: "unit test: WORDISLES-T49 Skip keeps no initials"
+  rationale: |
+    Roadmap goal 1 (decided), "One puzzle that everyone shares": all players get the same hourly board, and its scores go to
+    the shared leaderboard. The player is "someone with two minutes and a phone". Today that player types the same three
+    letters after every hourly round, with the phone's keyboard open over the card, before the results show.
+    Source: https://github.com/craigoley/v0-word-archipelago/blob/HEAD/plan/roadmap.md
+    What the user notices: from the second hourly round on, their initials are already in the box, and one press on "Submit
+    Score" sends the score.
+    Evidence: read in the code on 2027-01-02, not seen in a play. components/score-submission.tsx starts with
+      useState(playerInitials) and playerInitials = "", and components/game-over-modal.tsx, its only caller, passes none.
+      The scripted play presses "Skip" (e2e/play/word-isles.play.ts), so its pictures can't show this.
+    Settled by lookup: is this already filed or decided? -> no; WORDISLES-T22 only closed the form when its hour ends, and no
+      other shard in plan/tasks.d/ is about initials. plan/tasks.yaml is [].
+    Settled by lookup: are the initials kept today? -> no entry holds the player's own; wordArchipelago_leaderboard keeps score
+      rows, and getLeaderboardEntries (lib/utils/leaderboardUtils.ts) can replace them with everyone's.
+    Settled by lookup: may this be saved? -> yes; it is a new entry on the device beside the saved games, like the sound
+      choice (WORDISLES-T35). It is no account, and nothing more than today goes to the server (roadmap, "Not now").
+    Settled by lookup: which existing tests change? -> none; __tests__/leaderboardHour.test.tsx and
+      __tests__/leaderboardOutage.test.tsx type the initials themselves, and no test checks the focus of the box.

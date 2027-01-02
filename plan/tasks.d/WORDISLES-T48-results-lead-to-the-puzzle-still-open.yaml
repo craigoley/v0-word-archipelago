@@ -1,0 +1,116 @@
+- id: WORDISLES-T48
+  title: "The results lead to today's Daily or this hour's puzzle while it is still open"
+  repo: v0-word-archipelago
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 1
+  risk: high # Rule 19 span: one change across the files that must agree (the picker says which puzzle is open, the results offer it, the board opens it)
+  band_meaning: span
+  files:
+    - components/game-over-modal.tsx
+    - components/game-board.tsx
+    - components/puzzle-mode-picker.tsx
+    - __tests__/nextPuzzleAfterResults.test.tsx
+    - __tests__/scoreEveryRound.test.tsx
+  design: |
+    components/game-over-modal.tsx picks the green button of the results in `mainAction`. After an hourly or daily round
+    that can't be played again (isPlayedOut) it is always { label: "Play a Random Puzzle", onClick: onDealRandom }. The
+    start screen (components/puzzle-mode-picker.tsx) already knows better: readState(mode) says whether the Daily and the
+    hourly puzzle are open, in play or done, and its line says "Play next: Daily". The results do not use it.
+    1. components/puzzle-mode-picker.tsx exports `nextOpenPuzzle(played: ClockMode): ClockMode | null`. It looks at the
+       other clock puzzle ("daily" after "hourly", "hourly" after "daily") with the existing readState, and returns it
+       when its kind is not "done", else null. It never returns the puzzle just played, so it does not matter whether that
+       round is saved yet. Nothing else in the picker changes.
+    2. components/game-over-modal.tsx keeps the answer in state (ClockMode | null, null at first). The effect that counts
+       down to the next puzzle (it returns early when the mode is not a clock mode) reads it once in a setTimeout of 0 ms,
+       as the picker reads its status, and again on each tick of its one-second interval, so that a new hour shows. Both
+       timers are cleared on unmount. The card is invisible for its first 300 ms, so the label is not seen to change.
+       In mainAction, the isPlayedOut branch becomes:
+       - next is "daily"  -> label "Play Today's Daily Puzzle", onClick () => onChooseAnother("daily");
+       - next is "hourly" -> label "Play This Hour's Puzzle", onClick () => onChooseAnother("hourly");
+       - next is null     -> "Play a Random Puzzle" with onDealRandom, as today.
+       The other branches (past, random, "Play Again" once the next puzzle is out) stay as they are.
+    3. The prop becomes `onChooseAnother: (mode?: ClockMode) => void`. No new prop is added, so the tests that mount the
+       modal need no change. The "Choose Another Puzzle" button calls it as () => onChooseAnother(), so that the click
+       event is not taken for a mode.
+    4. components/game-board.tsx: handleChooseAnother takes the optional mode. With a mode it calls
+       handleResetGameAfterReview() and then handleChangePuzzleMode(mode), which goes back to a round that was already
+       begun and otherwise puts the board on the start screen. Without a mode it does what it does today. The button never
+       starts the clock: the puzzle is played once, so the player still presses Start.
+    5. __tests__/nextPuzzleAfterResults.test.tsx mounts GameBoard with the store, the LAST_SECOND action, the mocked
+       island-map, the fake Date (2026-12-23T12:30:00Z) and the cleared storage of __tests__/noReplay.test.tsx. Titles:
+       - "WORDISLES-T48 an hourly round leads to the Daily that is still open": play the hourly round, press "Skip", wait
+         for the button "Play Today's Daily Puzzle" and press it. The game then has puzzleMode "daily", gameTimestamp
+         "2026-12-23", gameActive false and gameOver false.
+       - "WORDISLES-T48 a daily round leads to the hourly puzzle that is still open": press "Daily", play the round, wait for
+         "Play This Hour's Puzzle" and press it. The game then has puzzleMode "hourly", gameTimestamp "2026-12-23-12",
+         gameActive false and gameOver false.
+       - "WORDISLES-T48 with both puzzles played the results offer a random one": save a finished daily round for
+         "2026-12-23" with saveRound (the shape is in __tests__/puzzleStatus.test.tsx), play the hourly round, press
+         "Skip", and wait for the button "Play a Random Puzzle".
+    6. __tests__/scoreEveryRound.test.tsx finishes an hourly round with no Daily played and waits for "Play a Random
+       Puzzle". It now waits for "Play Today's Daily Puzzle". The rest of that test stays, "Play Again" at 13:00 included.
+    Do not change the order, the looks or the footer of the three buttons, "Share Results", the initials form, the start
+    screen's status line, which puzzles may be replayed, anything that is saved, the scoring or the leaderboard.
+    INVARIANT no-replay: a finished hourly puzzle still can't be played again, and "Choose Another Puzzle" still goes to the start screen.
+    INVARIANT random-deals-on: the results of a random board still deal the next random board.
+    INVARIANT play-again-next-day: once the next daily puzzle is out, "Play Again" in the results still opens it.
+  acceptance:
+    - claim: "After an hourly round with the Daily still open, the main button of the results puts today's Daily on the start screen."
+      proof: "unit test: WORDISLES-T48 an hourly round leads to the Daily that is still open"
+    - claim: "After a daily round with the hourly puzzle still open, the main button of the results puts this hour's puzzle on the start screen."
+      proof: "unit test: WORDISLES-T48 a daily round leads to the hourly puzzle that is still open"
+    - claim: "The results ask the start screen's own status which puzzle is open."
+      proof: "grep: nextOpenPuzzle( in components/game-over-modal.tsx"
+    - claim: "With both puzzles played, the main button still offers a random puzzle."
+      kind: guard
+      proof: "unit test: WORDISLES-T48 with both puzzles played the results offer a random one"
+    - claim: "invariant:no-replay a finished hourly puzzle still can't be played again, and Choose Another Puzzle still goes to the start screen."
+      kind: guard
+      proof: "unit test: can't be played again, and its score can be sent only once"
+    - claim: "invariant:random-deals-on the results of a random board still deal the next random board."
+      kind: guard
+      proof: "unit test: deal a new board each time, and keep nothing"
+    - claim: "invariant:play-again-next-day once the next daily puzzle is out, Play Again in the results still opens it."
+      kind: guard
+      proof: "unit test: opens the new puzzle from the results once the day is over"
+  rationale: |
+    Improvement: the results send a player to a random board while today's Daily is still unplayed.
+    note-79b4625ec948f3e5 (play of 2026-12-30 at commit 45926ab35, folder play-18226432256/).
+    What I saw: phone-touch-6-the-results.jpg, phone-one-swipe-for-each-word-6-the-results.jpg,
+    computer-mouse-6-the-results.jpg and computer-keyboard-only-6-the-results.jpg show the results of an hourly round. The
+    big green button reads "Play a Random Puzzle", with "Share Results" and "Choose Another Puzzle" below it. Nothing in
+    the part of the card that shows names the Daily. Seconds later, for the same player,
+    phone-touch-7-coming-back-after-a-reload.jpg reads "Daily: open · Hourly: done, 4420 points · Play next: Daily". The
+    other three players' pictures 7 say the same with their own points.
+    What I conclude: the game gives two different answers to "what now?". At the moment when a player most wants another
+    round, its strongest button leads past the puzzle that everyone shares and that builds the streak. A new player starts
+    on the Hourly tab, so this is the end of a typical first round, and that player may leave without knowing that there
+    is a Daily. To reach it they must press the faint third link, land on the finished Hourly tab, and then press Daily.
+    The cause is in components/game-over-modal.tsx: mainAction looks only at the mode of the round that ended, and never at
+    what is still open, which components/puzzle-mode-picker.tsx works out for the start screen alone.
+    Roadmap goal 1 (decided): "one daily puzzle with a streak brings them back". Goal 9 asks for "what to play next".
+    Source: https://github.com/craigoley/v0-word-archipelago/blob/HEAD/plan/roadmap.md
+    Earlier looks, the same moments in this play:
+      WORDISLES-T41: computer-mouse-4 and phone-touch-4 read "ALL +60 2× First word!", so its fault is gone.
+      WORDISLES-T42: all three buttons are in view in every picture 6, so its fault is gone.
+      WORDISLES-T23: the Start button is in view in every picture 1, so its fault is gone.
+      WORDISLES-T24: every picture 7 says "You have finished this hour's puzzle", so its fault is gone.
+    Not a task: in phone-touch-3 and computer-mouse-3 the line from L to L touches the T island. That board is of
+      2026-12-24, and boards from 2026-12-27 keep links clear of other islands (CLEAR_LINKS_FROM, lib/constants.ts).
+    Rule 19 (one task, three files): the first two criteria are each one test that mounts GameBoard, finishes a round and
+      presses the results' main button. Each needs puzzle-mode-picker.tsx to say which puzzle is open, game-over-modal.tsx
+      to offer it and game-board.tsx to open it, in the same change. A split can't pass piecewise: the button alone would
+      name a puzzle and not open it. Hence risk: high, band_meaning: span.
+    Settled by lookup: is this already filed or decided? -> no; WORDISLES-T32 put "Play next" on the start screen only, and
+      WORDISLES-T42 only pinned the buttons of the results and kept their labels (plan/tasks.d/). plan/tasks.yaml is [].
+    Settled by lookup: does it touch what the owner decides ("Not now")? -> no; it reads what is saved on the device, saves
+      nothing new, and changes no score, account or server data (plan/roadmap.md).
+    Settled by lookup: can the button open a puzzle for a second try? -> no; handleChangePuzzleMode calls openPlayedPuzzle
+      first, which goes back to the saved round or result (components/game-board.tsx).
+    Settled by lookup: which existing tests change? -> only __tests__/scoreEveryRound.test.tsx waits for "Play a Random
+      Puzzle". No file in e2e/ names a button of the results, and the other tests that mount the modal pass a callback
+      without arguments, which still fits the prop.

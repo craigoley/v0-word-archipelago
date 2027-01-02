@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import { Settings, Target, BookOpen, Share2, RotateCcw, Clock, Zap } from "lucide-react"
 import { useSelector } from "react-redux"
 import type { RootState } from "@/lib/store"
@@ -41,6 +41,12 @@ export function clockTone(seconds: number): "calm" | "low" | "final" {
   return "calm"
 }
 
+/** The part of the combo's time that is left: 1 right after a word, 0 when it is over; 0 when there is no word yet. */
+export function comboTimeShare(lastWordTime: number, windowMs: number, now: number): number {
+  if (lastWordTime === 0 || windowMs <= 0) return 0
+  return Math.min(1, Math.max(0, 1 - (now - lastWordTime) / windowMs))
+}
+
 export default function CompactTopBar({
   score,
   timeLeft,
@@ -64,6 +70,31 @@ export default function CompactTopBar({
 
   // Get the completed objectives directly from the Redux store to ensure accuracy
   const completedObjectivesFromStore = useSelector((state: RootState) => state.game.completedObjectives.length)
+  const lastWordTime = useSelector((state: RootState) => state.game.lastWordTime)
+  const comboTimeWindow = useSelector((state: RootState) => state.game.comboTimeWindow)
+  const [comboShare, setComboShare] = useState(0)
+
+  // Keep the share of the combo's time that is left up to date; each scored word fills it again.
+  useEffect(() => {
+    if (!gameActive || comboCount <= 1) return
+    let interval: ReturnType<typeof setInterval> | undefined
+    const update = () => {
+      const share = comboTimeShare(lastWordTime, comboTimeWindow, Date.now())
+      setComboShare(share)
+      if (share === 0 && interval !== undefined) {
+        clearInterval(interval)
+        interval = undefined
+      }
+    }
+    const first = setTimeout(() => {
+      update()
+      if (comboTimeShare(lastWordTime, comboTimeWindow, Date.now()) > 0) interval = setInterval(update, 250)
+    }, 0)
+    return () => {
+      clearTimeout(first)
+      if (interval !== undefined) clearInterval(interval)
+    }
+  }, [gameActive, comboCount, lastWordTime, comboTimeWindow])
 
   // Set the initial time when the game becomes active
   useEffect(() => {
@@ -206,24 +237,28 @@ export default function CompactTopBar({
                 <span className="text-xs text-white/60 ml-1">pts</span>
               </div>
 
-              {/* Combo indicator with animation */}
-              <AnimatePresence>
-                {comboCount > 1 && (
-                  <motion.div
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{
-                      scale: showComboAnimation ? [1, 1.2, 1] : 1,
-                      opacity: 1,
-                    }}
-                    exit={{ scale: 0.8, opacity: 0 }}
-                    transition={{ duration: 0.3 }}
-                    className={`${themeColors.highlight} px-2 py-0.5 rounded-full flex items-center shrink-0`}
-                  >
-                    <Zap size={12} className={`${themeColors.accent} mr-0.5`} />
-                    <span className="text-white text-xs font-medium">{comboCount}×</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {/* Combo indicator: no exit fade, so it leaves at once when the combo's time is over */}
+              {comboCount > 1 && comboShare > 0 && (
+                <motion.div
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{
+                    scale: showComboAnimation ? [1, 1.2, 1] : 1,
+                    opacity: 1,
+                  }}
+                  transition={{ duration: 0.3 }}
+                  data-testid="combo"
+                  className={`${themeColors.highlight} relative overflow-hidden px-2 py-0.5 rounded-full flex items-center shrink-0`}
+                >
+                  <Zap size={12} className={`${themeColors.accent} mr-0.5`} />
+                  <span className="text-white text-xs font-medium">{comboCount}×</span>
+                  <span
+                    aria-hidden="true"
+                    data-testid="combo-time"
+                    className="absolute bottom-0 left-0 h-0.5 bg-white/80"
+                    style={{ width: `${comboShare * 100}%` }}
+                  />
+                </motion.div>
+              )}
 
               {/* Bonus words that won't wrap */}
               {renderBonusWords()}

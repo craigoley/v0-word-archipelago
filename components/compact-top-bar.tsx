@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import { Settings, Target, BookOpen, Share2, RotateCcw, Clock, Zap } from "lucide-react"
 import { useSelector } from "react-redux"
 import type { RootState } from "@/lib/store"
@@ -237,31 +237,28 @@ export default function CompactTopBar({
                 <span className="text-xs text-white/60 ml-1">pts</span>
               </div>
 
-              {/* Combo indicator with animation */}
-              <AnimatePresence>
-                {comboCount > 1 && comboShare > 0 && (
-                  <motion.div
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{
-                      scale: showComboAnimation ? [1, 1.2, 1] : 1,
-                      opacity: 1,
-                    }}
-                    exit={{ scale: 0.8, opacity: 0 }}
-                    transition={{ duration: 0.3 }}
-                    data-testid="combo"
-                    className={`${themeColors.highlight} relative overflow-hidden px-2 py-0.5 rounded-full flex items-center shrink-0`}
-                  >
-                    <Zap size={12} className={`${themeColors.accent} mr-0.5`} />
-                    <span className="text-white text-xs font-medium">{comboCount}×</span>
-                    <span
-                      aria-hidden="true"
-                      data-testid="combo-time"
-                      className="absolute bottom-0 left-0 h-0.5 bg-white/80"
-                      style={{ width: `${comboShare * 100}%` }}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {/* Combo indicator: no exit fade, so it leaves at once when the combo's time is over */}
+              {comboCount > 1 && comboShare > 0 && (
+                <motion.div
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{
+                    scale: showComboAnimation ? [1, 1.2, 1] : 1,
+                    opacity: 1,
+                  }}
+                  transition={{ duration: 0.3 }}
+                  data-testid="combo"
+                  className={`${themeColors.highlight} relative overflow-hidden px-2 py-0.5 rounded-full flex items-center shrink-0`}
+                >
+                  <Zap size={12} className={`${themeColors.accent} mr-0.5`} />
+                  <span className="text-white text-xs font-medium">{comboCount}×</span>
+                  <span
+                    aria-hidden="true"
+                    data-testid="combo-time"
+                    className="absolute bottom-0 left-0 h-0.5 bg-white/80"
+                    style={{ width: `${comboShare * 100}%` }}
+                  />
+                </motion.div>
+              )}
 
               {/* Bonus words that won't wrap */}
               {renderBonusWords()}

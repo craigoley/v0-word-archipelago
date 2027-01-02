@@ -54,7 +54,12 @@ describe("combo time", () => {
     await mount(bar())
     await vi.waitFor(() => expect(badge()?.textContent).toBe("3×"))
     vi.setSystemTime(NOW + 15000)
-    await vi.waitFor(() => expect(badge()).toBeNull())
+    // The badge must not linger with an empty line: whenever it is present, its line has time left.
+    await vi.waitFor(() => {
+      const line = document.querySelector("[data-testid='combo-time']") as HTMLElement | null
+      if (line) expect(parseFloat(line.style.width)).toBeGreaterThan(0)
+      expect(badge()).toBeNull()
+    })
   })
 
   it("WORDISLES-T50 the line in the combo badge shows the time that is left", async () => {

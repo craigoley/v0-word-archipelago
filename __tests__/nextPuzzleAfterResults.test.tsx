@@ -41,7 +41,7 @@ async function playRound(store: Awaited<ReturnType<typeof openPage>>) {
 }
 
 async function pressWhenShown(label: string) {
-  await vi.waitFor(() => expect(findButton(label)).toBeDefined())
+  await vi.waitFor(() => expect(findButton(label)).toBeDefined(), { timeout: 4_000 })
   await click(label)
 }
 

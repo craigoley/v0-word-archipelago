@@ -50,6 +50,11 @@ function readState(mode: ClockMode): PuzzleState {
   return { kind: "open", text: "open" }
 }
 
+export function nextOpenPuzzle(played: ClockMode): ClockMode | null {
+  const other = played === "hourly" ? "daily" : "hourly"
+  return readState(other).kind === "done" ? null : other
+}
+
 const readStatus = (): PuzzleStatus => ({ daily: readState("daily"), hourly: readState("hourly") })
 
 /** What to play next: the Daily first, then the hourly puzzle, then a day or board that is not today's. */

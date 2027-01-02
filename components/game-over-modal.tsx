@@ -12,11 +12,12 @@ import WordRecord from "./word-record"
 import ScoreRecord from "./score-record"
 import ThemeProgress from "./theme-progress"
 import DaysPlayed from "./days-played"
+import { nextOpenPuzzle } from "./puzzle-mode-picker"
 import { useSelector, useDispatch } from "react-redux"
 import type { RootState } from "@/lib/store"
 import { resetGameAfterReview } from "@/lib/slices/gameSlice"
 import { useDialogFocus } from "@/lib/hooks/use-dialog-focus"
-import { currentPuzzleId, formatCountdown, isClockMode, msUntilNextPuzzle, type PuzzleMode } from "@/lib/utils/puzzleClock"
+import { currentPuzzleId, formatCountdown, isClockMode, msUntilNextPuzzle, type ClockMode, type PuzzleMode } from "@/lib/utils/puzzleClock"
 import { formatPuzzleDate } from "@/lib/utils/puzzleDate"
 
 interface GameOverModalProps {
@@ -26,7 +27,7 @@ interface GameOverModalProps {
   objectives: Objective[]
   onResetGame: () => void
   onDealRandom: () => void
-  onChooseAnother: () => void
+  onChooseAnother: (mode?: ClockMode) => void
   onShowPastDays: () => void
   onShare: () => void
   puzzleDate: string
@@ -47,6 +48,7 @@ export default function GameOverModal({
   puzzleMode,
 }: GameOverModalProps) {
   const [msRemaining, setMsRemaining] = useState(() => (isClockMode(puzzleMode) ? msUntilNextPuzzle(puzzleMode) : 0))
+  const [nextPuzzle, setNextPuzzle] = useState<ClockMode | null>(null)
 
   // The answers are on screen, so this board can't be played again. The countdown
   // renders this every second, so it changes when the next puzzle is out.
@@ -85,8 +87,16 @@ export default function GameOverModal({
   useEffect(() => {
     if (!isClockMode(puzzleMode)) return
 
-    const interval = setInterval(() => setMsRemaining(msUntilNextPuzzle(puzzleMode)), 1000)
-    return () => clearInterval(interval)
+    const readNextPuzzle = () => setNextPuzzle(nextOpenPuzzle(puzzleMode))
+    const timer = setTimeout(readNextPuzzle, 0)
+    const interval = setInterval(() => {
+      setMsRemaining(msUntilNextPuzzle(puzzleMode))
+      readNextPuzzle()
+    }, 1000)
+    return () => {
+      clearTimeout(timer)
+      clearInterval(interval)
+    }
   }, [puzzleMode])
 
   const longestWord = useMemo(
@@ -138,9 +148,14 @@ export default function GameOverModal({
       ? { label: "Play Another Day", onClick: onShowPastDays }
       : puzzleMode === "random"
         ? { label: "Play Another Random Puzzle", onClick: onDealRandom }
-        : isPlayedOut
-          ? { label: "Play a Random Puzzle", onClick: onDealRandom }
-          : { label: "Play Again", onClick: handlePlayAgain }
+        : !isPlayedOut
+          ? { label: "Play Again", onClick: handlePlayAgain }
+          : nextPuzzle
+            ? {
+                label: nextPuzzle === "daily" ? "Play Today's Daily Puzzle" : "Play This Hour's Puzzle",
+                onClick: () => onChooseAnother(nextPuzzle),
+              }
+            : { label: "Play a Random Puzzle", onClick: onDealRandom }
 
   return (
     <div
@@ -323,7 +338,7 @@ export default function GameOverModal({
                 </button>
 
                 <button
-                  onClick={onChooseAnother}
+                  onClick={() => onChooseAnother()}
                   className="w-full py-2 px-4 text-sky-200 hover:text-white font-medium underline underline-offset-4"
                 >
                   Choose Another Puzzle
